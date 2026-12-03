@@ -19,7 +19,7 @@ import {
   QrCode,
   Sparkles
 } from 'lucide-react';
-import { MembershipRecord } from '@/lib/db';
+import { MembershipRecord } from '@/lib/content-types';
 
 interface HorizontalMembershipCardProps {
   member: MembershipRecord;

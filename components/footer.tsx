@@ -1,11 +1,10 @@
 'use client';
 
-import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { Facebook, Instagram, Linkedin, Youtube, Twitter, Github, Mail, MapPin, Phone, ArrowRight } from 'lucide-react';
 import { motion } from 'motion/react';
-import { getFooterInfo, subscribeFooterInfo, FooterInfo, DEFAULT_FOOTER_INFO } from '@/lib/db';
+import { FooterInfo, DEFAULT_FOOTER_INFO } from '@/lib/content-types';
 
 const defaultQuickLinks = [
   { label: 'Home', href: '/' },
@@ -23,36 +22,8 @@ const defaultResourceLinks = [
   { label: 'FAQ', href: '/contact/faq' },
 ];
 
-export function Footer() {
-  const [footerInfo, setFooterInfo] = useState<FooterInfo>(DEFAULT_FOOTER_INFO);
-
-  useEffect(() => {
-    let isMounted = true;
-
-    async function loadFooter() {
-      try {
-        const data = await getFooterInfo();
-        if (isMounted && data) {
-          setFooterInfo(data);
-        }
-      } catch (err) {
-        console.warn('Failed to fetch footer info from Firestore:', err);
-      }
-    }
-
-    loadFooter();
-
-    const unsub = subscribeFooterInfo((updatedData) => {
-      if (isMounted && updatedData) {
-        setFooterInfo((prev) => ({ ...prev, ...updatedData }));
-      }
-    });
-
-    return () => {
-      isMounted = false;
-      unsub();
-    };
-  }, []);
+export function Footer({ info }: { info?: FooterInfo }) {
+  const footerInfo = info || DEFAULT_FOOTER_INFO;
 
   const siteName = footerInfo.siteName || DEFAULT_FOOTER_INFO.siteName || 'Debating Society of HSTU';
   const description =

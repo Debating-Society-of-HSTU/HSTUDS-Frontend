@@ -10,6 +10,7 @@ import { ThemeProvider } from '@/components/theme-provider';
 import { PWAProvider } from '@/components/pwa-provider';
 import { GoogleAnalytics } from '@/components/google-analytics';
 import { JsonLd } from '@/components/json-ld';
+import { getCachedFooterInfo } from '@/lib/data';
 
 const montserrat = Montserrat({
   subsets: ['latin'],
@@ -136,7 +137,8 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const footerInfo = await getCachedFooterInfo();
   const gaMeasurementId =
     process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID ||
     process.env.GA_MEASUREMENT_ID ||
@@ -186,7 +188,7 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
           <main className="min-h-screen pt-[100px]">
             {children}
           </main>
-          <Footer />
+          <Footer info={footerInfo} />
           <PWAProvider />
         </ThemeProvider>
       </body>

@@ -8,10 +8,59 @@ import { ArrowRight, ArrowDown, Mic } from 'lucide-react';
 
 const HeroScene = dynamic(() => import('./hero-scene'), {
   ssr: false,
-  loading: () => (
-    <div className="absolute inset-0 bg-[radial-gradient(ellipse_30%_45%_at_68%_40%,rgba(255,244,220,0.12),transparent_70%)]" />
-  ),
 });
+
+const HERO_ANIMATION_CSS = `
+@keyframes hero-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes hero-rise-in {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes hero-word-in {
+  from { transform: translateY(110%) rotate(6deg); }
+  to { transform: translateY(0) rotate(0deg); }
+}
+@keyframes hero-scroll-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(4px); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hero-fade {
+    animation: hero-fade-in 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .hero-rise {
+    animation: hero-rise-in 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .hero-word {
+    animation: hero-word-in 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .hero-bob {
+    animation: hero-scroll-bob 1.8s ease-in-out infinite;
+  }
+}
+`;
+
+function canRunWebGLStage(): boolean {
+  if (typeof window === 'undefined') return false;
+  const nav = navigator as Navigator & { connection?: { saveData?: boolean } };
+  if (nav.connection?.saveData === true) return false;
+  if (typeof navigator.hardwareConcurrency === 'number' && navigator.hardwareConcurrency <= 2) {
+    return false;
+  }
+  try {
+    const canvas = document.createElement('canvas');
+    return Boolean(
+      canvas.getContext('webgl2') ||
+        canvas.getContext('webgl') ||
+        canvas.getContext('experimental-webgl')
+    );
+  } catch {
+    return false;
+  }
+}
 
 const MOTIONS = [
   'social media does more harm than good.',
@@ -117,18 +166,35 @@ function SpeechTimer() {
   );
 }
 
-function SplitWord({ word, delay }: { word: string; delay: number }) {
+function SplitWord({ word, delayMs }: { word: string; delayMs: number }) {
   return (
     <span className="inline-block overflow-hidden align-bottom pb-[0.06em] pr-[0.08em]">
-      <motion.span
-        className="inline-block"
-        initial={{ y: '110%', rotate: 6 }}
-        animate={{ y: 0, rotate: 0 }}
-        transition={{ duration: 1.1, delay, ease }}
+      <span
+        className="inline-block hero-word"
+        style={{ animationDelay: `${delayMs}ms` }}
       >
         {word}
-      </motion.span>
+      </span>
     </span>
+  );
+}
+
+function HeroStaticStage() {
+  return (
+    <div
+      aria-hidden="true"
+      className="absolute inset-0 bg-[#01030c] overflow-hidden"
+    >
+      {/* Subtle blue glow left (Government) */}
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_48%_55%_at_18%_45%,rgba(59,130,246,0.16),transparent_72%)] lg:bg-[radial-gradient(ellipse_42%_60%_at_38%_48%,rgba(59,130,246,0.15),transparent_70%)]" />
+      {/* Subtle amber glow right (Opposition) */}
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_48%_55%_at_82%_45%,rgba(245,158,11,0.14),transparent_72%)] lg:bg-[radial-gradient(ellipse_42%_60%_at_86%_48%,rgba(245,158,11,0.14),transparent_70%)]" />
+      {/* Warm stage spotlight cone / glow: centre-top on mobile, right-centre on desktop */}
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_55%_42%_at_50%_26%,rgba(255,244,220,0.14),transparent_70%)] lg:bg-[radial-gradient(ellipse_34%_52%_at_68%_42%,rgba(255,244,220,0.16),transparent_72%)]" />
+      <div className="absolute -top-24 left-1/2 -translate-x-1/2 lg:left-[68%] h-[65%] w-[68vw] lg:w-[34vw] bg-[conic-gradient(from_170deg_at_50%_0%,transparent_0deg,rgba(255,244,220,0.11)_12deg,rgba(255,244,220,0.03)_24deg,transparent_36deg)] blur-2xl" />
+      {/* Subtle reflective stage floor sheen */}
+      <div className="absolute inset-x-0 bottom-0 h-[36%] bg-[radial-gradient(ellipse_60%_40%_at_50%_100%,rgba(148,163,184,0.09),transparent_75%)] lg:bg-[radial-gradient(ellipse_45%_40%_at_68%_100%,rgba(148,163,184,0.1),transparent_75%)]" />
+    </div>
   );
 }
 
@@ -139,14 +205,107 @@ export function Hero() {
   const sceneOpacity = useTransform(scrollYProgress, [0, 0.85], [1, 0]);
   const contentY = useTransform(scrollYProgress, [0, 1], ['0%', '-25%']);
 
+  const [mountScene, setMountScene] = React.useState(false);
+  const [sceneReady, setSceneReady] = React.useState(false);
+  const [inView, setInView] = React.useState(true);
+  const [tabVisible, setTabVisible] = React.useState(true);
+
+  React.useEffect(() => {
+    if (!canRunWebGLStage()) return;
+
+    let cancelled = false;
+    let idleId: number | undefined;
+    let timerId: number | undefined;
+
+    const triggerMount = () => {
+      if (cancelled) return;
+      setTabVisible(!document.hidden);
+      setMountScene(true);
+    };
+
+    const scheduleIdle = () => {
+      if (cancelled) return;
+      const win = window as Window & {
+        requestIdleCallback?: (cb: IdleRequestCallback, opts?: IdleRequestOptions) => number;
+        cancelIdleCallback?: (id: number) => void;
+      };
+      if (typeof win.requestIdleCallback === 'function') {
+        idleId = win.requestIdleCallback(triggerMount, { timeout: 1500 });
+      } else {
+        timerId = window.setTimeout(triggerMount, 1000);
+      }
+    };
+
+    if (document.readyState === 'complete') {
+      scheduleIdle();
+    } else {
+      window.addEventListener('load', scheduleIdle, { once: true });
+    }
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener('load', scheduleIdle);
+      const win = window as Window & { cancelIdleCallback?: (id: number) => void };
+      if (idleId !== undefined && typeof win.cancelIdleCallback === 'function') {
+        win.cancelIdleCallback(idleId);
+      }
+      if (timerId !== undefined) {
+        window.clearTimeout(timerId);
+      }
+    };
+  }, []);
+
+  React.useEffect(() => {
+    const el = ref.current;
+    const observer =
+      el && 'IntersectionObserver' in window
+        ? new IntersectionObserver(
+            (entries) => {
+              const entry = entries[0];
+              if (entry) setInView(entry.isIntersecting);
+            },
+            { threshold: 0.01 }
+          )
+        : null;
+
+    if (el && observer) observer.observe(el);
+
+    const onVisibilityChange = () => {
+      setTabVisible(!document.hidden);
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    return () => {
+      observer?.disconnect();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, []);
+
+  const handleSceneReady = React.useCallback(() => {
+    setSceneReady(true);
+  }, []);
+
+  const sceneActive = inView && tabVisible;
+
   return (
     <section
       ref={ref}
       className="relative -mt-[100px] h-[100svh] min-h-[680px] w-full overflow-hidden bg-[#01030c] text-white isolate"
     >
-      {/* WebGL stage */}
+      <style>{HERO_ANIMATION_CSS}</style>
+
+      {/* Static stage fallback + deferred WebGL stage */}
       <motion.div style={{ scale: sceneScale, opacity: sceneOpacity }} className="absolute inset-0 -z-10">
-        <HeroScene />
+        <HeroStaticStage />
+        {mountScene && (
+          <div
+            className={`absolute inset-0 transition-opacity duration-[600ms] ease-out motion-reduce:transition-none ${
+              sceneReady ? 'opacity-100' : 'opacity-0'
+            }`}
+          >
+            <HeroScene active={sceneActive} onReady={handleSceneReady} />
+          </div>
+        )}
       </motion.div>
 
       {/* Legibility: darken behind the copy (left on desktop, bottom on mobile) */}
@@ -158,15 +317,13 @@ export function Hero() {
         className="relative h-full container mx-auto max-w-7xl px-4 sm:px-6 flex flex-col justify-between pt-[120px] pb-8 sm:pb-10 pointer-events-none"
       >
         {/* Top meta row */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: 1, delay: 0.6 }}
-          className="flex items-center justify-between text-[10px] sm:text-xs uppercase tracking-[0.25em] text-slate-400 font-numbers"
+        <div
+          style={{ animationDelay: '100ms' }}
+          className="hero-fade flex items-center justify-between text-[10px] sm:text-xs uppercase tracking-[0.25em] text-slate-400 font-numbers"
         >
           <span className="flex items-center gap-2">
             <span className="relative flex h-2 w-2">
-              <span className="absolute inline-flex h-full w-full rounded-full bg-red-500 opacity-75 animate-ping" />
+              <span className="absolute inline-flex h-full w-full rounded-full bg-red-500 opacity-75 animate-ping motion-reduce:animate-none" />
               <span className="relative inline-flex h-2 w-2 rounded-full bg-red-500" />
             </span>
             The house is in session
@@ -178,38 +335,34 @@ export function Hero() {
           </span>
           <span className="flex items-center gap-2">
             Scroll
-            <motion.span animate={{ y: [0, 4, 0] }} transition={{ repeat: Infinity, duration: 1.8 }}>
+            <span className="inline-flex hero-bob">
               <ArrowDown className="w-3.5 h-3.5" />
-            </motion.span>
+            </span>
           </span>
-        </motion.div>
+        </div>
 
         {/* Copy */}
         <div className="flex flex-col gap-7 max-w-xl lg:max-w-[46%] pointer-events-auto">
-          <motion.p
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.8, delay: 0.3 }}
-            className="flex items-center gap-2 text-xs sm:text-sm uppercase tracking-[0.3em] text-amber-200/90 font-semibold"
+          <p
+            style={{ animationDelay: '0ms' }}
+            className="hero-rise flex items-center gap-2 text-xs sm:text-sm uppercase tracking-[0.3em] text-amber-200/90 font-semibold"
           >
             <Mic className="h-4 w-4" />
             Debating Society of HSTU
-          </motion.p>
+          </p>
           <h1 className="font-black uppercase leading-[0.86] tracking-[-0.04em] text-[15vw] sm:text-[12vw] lg:text-[7.4vw] xl:text-[112px]">
-            <SplitWord word="The" delay={0.35} />{' '}
-            <SplitWord word="floor" delay={0.42} />
+            <SplitWord word="The" delayMs={40} />{' '}
+            <SplitWord word="floor" delayMs={80} />
             <br />
-            <SplitWord word="is" delay={0.5} />{' '}
+            <SplitWord word="is" delayMs={120} />{' '}
             <span className="font-light italic normal-case tracking-[-0.03em] text-transparent bg-clip-text bg-gradient-to-r from-sky-300 via-indigo-200 to-amber-200">
-              <SplitWord word="yours." delay={0.58} />
+              <SplitWord word="yours." delayMs={160} />
             </span>
           </h1>
 
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 1, delay: 0.9, ease }}
-            className="flex flex-col gap-5"
+          <div
+            style={{ animationDelay: '180ms' }}
+            className="hero-rise flex flex-col gap-5"
           >
             <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-md">
               Parliamentary debate, public speaking and critical thinking — training the sharpest voices at Hajee
@@ -233,19 +386,17 @@ export function Hero() {
                 Past tournaments
               </Link>
             </div>
-          </motion.div>
+          </div>
         </div>
       </motion.div>
 
       {/* Speech clock, bottom-right on desktop */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 1, delay: 1.2, ease }}
-        className="hidden lg:block absolute right-6 xl:right-[max(1.5rem,calc((100vw-80rem)/2+1.5rem))] bottom-10"
+      <div
+        style={{ animationDelay: '260ms' }}
+        className="hero-rise hidden lg:block absolute right-6 xl:right-[max(1.5rem,calc((100vw-80rem)/2+1.5rem))] bottom-10"
       >
         <SpeechTimer />
-      </motion.div>
+      </div>
     </section>
   );
 }

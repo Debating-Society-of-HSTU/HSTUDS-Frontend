@@ -1,50 +1,19 @@
-'use client';
-
 import { PageHeader } from '@/components/page-header';
-import { useEffect, useState } from 'react';
-import { getHistory, subscribeStaticPage } from '@/lib/db';
+import { getCachedHistory } from '@/lib/data';
 import { LatexRenderer } from '@/components/latex-renderer';
 
-export default function HistoryPage() {
-  const [content, setContent] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+export const revalidate = 86400;
 
-  useEffect(() => {
-    let isMounted = true;
-    async function load() {
-      const data = await getHistory();
-      if (isMounted) {
-        if (data) setContent(data);
-        setLoading(false);
-      }
-    }
-    load();
-
-    const unsub = subscribeStaticPage(
-      ["history", "our_history", "history_page"],
-      (updatedData) => {
-        if (isMounted && updatedData) {
-          setContent(updatedData);
-          setLoading(false);
-        }
-      }
-    );
-
-    return () => {
-      isMounted = false;
-      unsub();
-    };
-  }, []);
+export default async function HistoryPage() {
+  const content = await getCachedHistory();
 
   return (
     <div className="container mx-auto px-6 max-w-4xl pb-24">
       <PageHeader title="Our History" />
-      
+
       <div className="glass rounded-[36px] overflow-hidden mb-12">
         <div className="p-8 md:p-12 prose dark:prose-invert max-w-none">
-          {loading ? (
-            <div className="text-center">Loading...</div>
-          ) : content ? (
+          {content ? (
             <LatexRenderer content={content.contentMarkdown || content.description || ''} />
           ) : (
             <>
