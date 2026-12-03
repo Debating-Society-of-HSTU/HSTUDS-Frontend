@@ -324,7 +324,7 @@ function Rig({ children }: { children: React.ReactNode }) {
  * on the right (copy on the left); on narrow ones it is centred above the copy.
  */
 function CameraRig() {
-  const { camera, size } = useThree();
+  const { camera, size, invalidate } = useThree();
 
   React.useEffect(() => {
     const cam = camera as THREE.PerspectiveCamera;
@@ -342,7 +342,8 @@ function CameraRig() {
     // Look straight ahead with a slight downward tilt (R3F otherwise aims at the origin)
     cam.lookAt(cam.position.x, cam.position.y - 0.35, 0);
     cam.updateProjectionMatrix();
-  }, [camera, size]);
+    invalidate();
+  }, [camera, size, invalidate]);
 
   return null;
 }
@@ -359,17 +360,45 @@ function Studio() {
   );
 }
 
-export default function HeroScene() {
+function FrameInvalidator({ active }: { active: boolean }) {
+  const invalidate = useThree((s) => s.invalidate);
+
+  React.useEffect(() => {
+    if (active) invalidate();
+  }, [active, invalidate]);
+
+  return null;
+}
+
+export default function HeroScene({
+  active = true,
+  onReady,
+}: {
+  active?: boolean;
+  onReady?: () => void;
+}) {
   // Client-only component (loaded with ssr: false), so window is safe here
   const [reduced] = React.useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [small] = React.useState(() => window.innerWidth < 1024);
+  const readyFired = React.useRef(false);
+
+  const handleCreated = React.useCallback(() => {
+    if (readyFired.current) return;
+    readyFired.current = true;
+    requestAnimationFrame(() => {
+      onReady?.();
+    });
+  }, [onReady]);
+
   // Positioned by CameraRig once the canvas knows its size
+  const frameloop = active ? (reduced ? 'demand' : 'always') : 'never';
 
   return (
     <Canvas
       shadows
       dpr={[1, small ? 1.5 : 2]}
-      frameloop={reduced ? 'demand' : 'always'}
+      frameloop={frameloop}
+      onCreated={handleCreated}
       camera={{ position: [0, 2, 10], fov: 35 }}
       gl={{ antialias: true, powerPreference: 'high-performance' }}
       eventSource={document.body}
@@ -378,6 +407,7 @@ export default function HeroScene() {
       <color attach="background" args={['#01030c']} />
       <fog attach="fog" args={['#01030c', 9, 22]} />
       <AdaptiveDpr pixelated />
+      <FrameInvalidator active={active} />
       <CameraRig />
 
       <ambientLight intensity={0.15} />

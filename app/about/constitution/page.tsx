@@ -1,49 +1,18 @@
-'use client';
-
 import { PageHeader } from '@/components/page-header';
-import { useEffect, useState } from 'react';
-import { getConstitution, subscribeStaticPage } from '@/lib/db';
+import { getCachedConstitution } from '@/lib/data';
 import { LatexRenderer } from '@/components/latex-renderer';
 
-export default function ConstitutionPage() {
-  const [content, setContent] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+export const revalidate = 86400;
 
-  useEffect(() => {
-    let isMounted = true;
-    async function load() {
-      const data = await getConstitution();
-      if (isMounted) {
-        if (data) setContent(data);
-        setLoading(false);
-      }
-    }
-    load();
-
-    const unsub = subscribeStaticPage(
-      ["constitution", "constitution_page", "rules"],
-      (updatedData) => {
-        if (isMounted && updatedData) {
-          setContent(updatedData);
-          setLoading(false);
-        }
-      }
-    );
-
-    return () => {
-      isMounted = false;
-      unsub();
-    };
-  }, []);
+export default async function ConstitutionPage() {
+  const content = await getCachedConstitution();
 
   return (
     <div className="container mx-auto px-6 max-w-4xl pb-24">
       <PageHeader title="Our Constitution" />
-      
+
       <div className="glass rounded-[36px] p-8 md:p-12 prose dark:prose-invert max-w-none prose-headings:font-bold prose-a:text-info-light">
-        {loading ? (
-          <div className="text-center">Loading...</div>
-        ) : content ? (
+        {content ? (
           <LatexRenderer content={content.contentMarkdown || content.description || ''} />
         ) : (
           <>

@@ -1,24 +1,16 @@
-'use client';
-
-import React, { useEffect, useState } from 'react';
-import { getLatestBlogs, getUpcomingEvents } from '@/lib/db';
+import { getCachedLatestBlogs, getCachedPartners, getCachedUpcomingEvents } from '@/lib/data';
 import { PartnersSection } from '@/components/partners-section';
 import { Hero } from '@/components/home/hero';
 import { KeywordMarquee, Manifesto, Stats, Pillars, StoriesAndEvents, ClosingCta } from '@/components/home/sections';
 
-export default function Home() {
-  const [blogs, setBlogs] = useState<any[]>([]);
-  const [upcomingEvents, setUpcomingEvents] = useState<any[]>([]);
+export const revalidate = 86400;
 
-  useEffect(() => {
-    async function loadData() {
-      const b = await getLatestBlogs(3);
-      const e = await getUpcomingEvents(3);
-      setBlogs(b);
-      setUpcomingEvents(e);
-    }
-    loadData();
-  }, []);
+export default async function Home() {
+  const [blogs, upcomingEvents, partners] = await Promise.all([
+    getCachedLatestBlogs(3),
+    getCachedUpcomingEvents(3),
+    getCachedPartners(),
+  ]);
 
   return (
     <div className="flex flex-col pb-12">
@@ -29,7 +21,7 @@ export default function Home() {
         <Stats />
         <Pillars />
         <StoriesAndEvents blogs={blogs} events={upcomingEvents} />
-        <PartnersSection />
+        <PartnersSection partners={partners} />
         <ClosingCta />
       </div>
     </div>

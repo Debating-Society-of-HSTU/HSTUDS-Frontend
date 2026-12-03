@@ -26,19 +26,38 @@ export function PWAProvider() {
   const [installedNotification, setInstalledNotification] = useState(false);
 
   useEffect(() => {
-    // Register Service Worker
-    if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker
-          .register('/sw.js')
-          .then((reg) => {
-            console.log('PWA Service Worker registered with scope:', reg.scope);
-          })
-          .catch((err) => {
-            console.warn('PWA Service Worker registration failed:', err);
-          });
-      });
+    if (
+      process.env.NODE_ENV !== 'production' ||
+      typeof window === 'undefined' ||
+      !('serviceWorker' in navigator)
+    ) {
+      return;
     }
+
+    const registerSw = () => {
+      navigator.serviceWorker
+        .register('/sw.js')
+        .then((reg) => {
+          console.log('PWA Service Worker registered with scope:', reg.scope);
+        })
+        .catch((err) => {
+          console.warn('PWA Service Worker registration failed:', err);
+        });
+    };
+
+    if (document.readyState === 'complete') {
+      registerSw();
+      return;
+    }
+
+    window.addEventListener('load', registerSw, { once: true });
+    return () => {
+      window.removeEventListener('load', registerSw);
+    };
+  }, []);
+
+  useEffect(() => {
+    let promptTimer: number | undefined;
 
     // Capture install prompt
     const handleBeforeInstallPrompt = (e: Event) => {
@@ -49,10 +68,9 @@ export function PWAProvider() {
       const dismissed = sessionStorage.getItem('pwa_prompt_dismissed');
       if (!dismissed) {
         // Show after a brief gentle delay
-        const timer = setTimeout(() => {
+        promptTimer = window.setTimeout(() => {
           setShowInstallBanner(true);
         }, 3000);
-        return () => clearTimeout(timer);
       }
     };
 
@@ -68,6 +86,7 @@ export function PWAProvider() {
     window.addEventListener('appinstalled', handleAppInstalled);
 
     return () => {
+      if (promptTimer !== undefined) window.clearTimeout(promptTimer);
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
       window.removeEventListener('appinstalled', handleAppInstalled);
     };

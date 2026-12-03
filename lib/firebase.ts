@@ -1,6 +1,5 @@
 import { initializeApp, getApps, getApp, FirebaseApp } from 'firebase/app';
-import { getFirestore, initializeFirestore, Firestore } from 'firebase/firestore';
-import { getAuth, Auth } from 'firebase/auth';
+import { getFirestore, Firestore } from 'firebase/firestore';
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
@@ -14,14 +13,12 @@ const firebaseConfig = {
 
 let app: FirebaseApp | undefined;
 let db: Firestore | undefined;
-let auth: Auth | undefined;
 
 if (firebaseConfig.apiKey && firebaseConfig.projectId) {
   app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
-  db = initializeFirestore(app, { experimentalForceLongPolling: true });
-  auth = getAuth(app);
+  db = getFirestore(app);
 } else {
   console.warn("Firebase configuration is incomplete. Please ensure you have added your Firebase environment variables via the AI Studio Settings menu.");
 }
 
-export { app, db, auth };
+export { app, db };

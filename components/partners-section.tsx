@@ -1,10 +1,10 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import Image from 'next/image';
 import { motion } from 'motion/react';
 import { ExternalLink, Building2, Sparkles, Handshake } from 'lucide-react';
-import { Partner, getPartners, subscribePartners } from '@/lib/db';
+import { Partner } from '@/lib/content-types';
 
 // Fallback partners if Firestore collection is not yet populated
 const FALLBACK_PARTNERS: Partner[] = [
@@ -141,42 +141,8 @@ function PartnerCard({ partner, isMarquee = false }: PartnerCardProps) {
   return content;
 }
 
-export function PartnersSection() {
-  const [partners, setPartners] = useState<Partner[]>(FALLBACK_PARTNERS);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let isMounted = true;
-
-    async function load() {
-      try {
-        const data = await getPartners();
-        if (isMounted && data && data.length > 0) {
-          setPartners(data);
-        }
-      } catch (err) {
-        console.warn('Error fetching partners:', err);
-      } finally {
-        if (isMounted) setLoading(false);
-      }
-    }
-
-    load();
-
-    const unsubscribe = subscribePartners((updated) => {
-      if (isMounted && updated && updated.length > 0) {
-        setPartners(updated);
-        setLoading(false);
-      }
-    });
-
-    return () => {
-      isMounted = false;
-      unsubscribe();
-    };
-  }, []);
-
-  const displayPartners = partners.length > 0 ? partners : FALLBACK_PARTNERS;
+export function PartnersSection({ partners }: { partners?: Partner[] }) {
+  const displayPartners = partners && partners.length > 0 ? partners : FALLBACK_PARTNERS;
   const isOverflow = displayPartners.length >= 10;
 
   return (

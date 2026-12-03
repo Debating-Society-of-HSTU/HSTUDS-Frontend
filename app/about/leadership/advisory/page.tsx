@@ -1,9 +1,9 @@
-'use client';
 import { PageHeader } from '@/components/page-header';
 import { MemberCard } from '@/components/member-card';
-import { useEffect, useState } from 'react';
-import { getAllLeadershipMembers } from '@/lib/db';
+import { getCachedLeadershipMembers } from '@/lib/data';
 import Link from 'next/link';
+
+export const revalidate = 86400;
 
 const designationHierarchy: Record<string, number> = {
   'chief advisor': 100,
@@ -28,39 +28,29 @@ function getDesignationRank(designation: string) {
   return 0;
 }
 
-export default function AdvisoryPage() {
-  const [members, setMembers] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    async function load() {
-      const data = await getAllLeadershipMembers('advisory');
-      const sortedData = data.sort((a, b) => {
-        const rankA = getDesignationRank(a.designation);
-        const rankB = getDesignationRank(b.designation);
-        if (rankA !== rankB) {
-          return rankB - rankA;
-        }
-        return (a.name || '').localeCompare(b.name || '');
-      });
-      setMembers(sortedData);
-      setLoading(false);
+export default async function AdvisoryPage() {
+  const data = await getCachedLeadershipMembers('advisory');
+  const members = [...data].sort((a, b) => {
+    const rankA = getDesignationRank(a.designation);
+    const rankB = getDesignationRank(b.designation);
+    if (rankA !== rankB) {
+      return rankB - rankA;
     }
-    load();
-  }, []);
+    return (a.name || '').localeCompare(b.name || '');
+  });
 
   return (
     <div className="container mx-auto px-6 max-w-7xl pb-24">
-      <PageHeader 
-        title="Advisory Board" 
+      <PageHeader
+        title="Advisory Board"
         description="Experienced professionals providing strategic guidance to our club."
       />
-      
+
       {/* Category Navigation Tabs */}
       <div className="flex flex-wrap items-center justify-center gap-4 mb-12">
         {['executive', 'alumni', 'advisory', 'taskforce'].map((tab) => (
-          <Link 
-            key={tab} 
+          <Link
+            key={tab}
             href={`/about/leadership/${tab}`}
             className={`px-6 py-2 rounded-full font-medium transition-all ${tab === 'advisory' ? 'bg-info-light text-white shadow-lg' : 'glass hover:bg-white/80 dark:hover:bg-white/10'}`}
           >
@@ -68,13 +58,12 @@ export default function AdvisoryPage() {
           </Link>
         ))}
       </div>
-      
+
       <div className="grid sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-8" style={{ perspective: 1000 }}>
-        {loading && <div className="col-span-full text-center py-10">Loading members...</div>}
-        {!loading && members.length === 0 && <div className="col-span-full text-center py-10 text-primary-light/60 dark:text-primary/60">No members found in this category.</div>}
-        
+        {members.length === 0 && <div className="col-span-full text-center py-10 text-primary-light/60 dark:text-primary/60">No members found in this category.</div>}
+
         {members.map((member, idx) => (
-          <MemberCard 
+          <MemberCard
             key={member.id || idx}
             index={idx}
             name={member.name}

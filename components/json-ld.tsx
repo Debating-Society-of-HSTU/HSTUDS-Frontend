@@ -1,6 +1,6 @@
 // components/json-ld.tsx
 import React from 'react';
-import { DEFAULT_FOOTER_INFO } from '@/lib/db';
+import { DEFAULT_FOOTER_INFO } from '@/lib/content-types';
 
 export function JsonLd() {
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://hsturs.org';

@@ -224,7 +224,8 @@ export function Pillars() {
                     src="https://ia601508.us.archive.org/4/items/hero_20260913/facebook_1789317118244_7504939946319898352.jpg"
                     alt="Debating Society of HSTU members in session"
                     fill
-                    sizes="(max-width: 1024px) 100vw, 50vw"
+                    loading="lazy"
+                    sizes="(max-width: 1023px) 100vw, (max-width: 1280px) 50vw, 632px"
                     className="-z-10 object-cover opacity-50 transition-transform duration-700 group-hover:scale-105"
                     referrerPolicy="no-referrer"
                   />
@@ -291,7 +292,8 @@ export function StoriesAndEvents({ blogs, events }: { blogs: any[]; events: any[
                       src={item.coverImageUrl || item.imageUrl || `https://picsum.photos/seed/blog${idx}/600/400`}
                       alt={item.title || 'Blog cover'}
                       fill
-                      sizes="160px"
+                      loading="lazy"
+                      sizes="(max-width: 639px) 96px, 160px"
                       className="object-cover transition-transform duration-700 group-hover:scale-110"
                       referrerPolicy="no-referrer"
                     />
@@ -315,6 +317,8 @@ export function StoriesAndEvents({ blogs, events }: { blogs: any[]; events: any[
                           alt={item.authorName || item.author || 'Author'}
                           width={24}
                           height={24}
+                          sizes="24px"
+                          loading="lazy"
                           className="w-6 h-6 rounded-full object-cover shrink-0"
                           referrerPolicy="no-referrer"
                         />

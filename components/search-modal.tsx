@@ -1,118 +1,31 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Search, X, Loader2 } from 'lucide-react';
-import { 
-  getAllBlogs, 
-  getAllLeadershipMembers, 
-  getNotices, 
-  getMagazines, 
-  getResources, 
-  getFaqs, 
-  getUpcomingEvents, 
-  getArchivedEvents 
-} from '../lib/db';
+import { SearchItem } from '@/lib/content-types';
 import Link from 'next/link';
-
-interface SearchItem {
-  id: string;
-  title: string;
-  description: string;
-  category: string;
-  link: string;
-}
 
 export function SearchModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   const [query, setQuery] = useState('');
   const [items, setItems] = useState<SearchItem[]>([]);
   const [loading, setLoading] = useState(false);
+  const hasFetchedRef = useRef(false);
 
   const fetchData = async () => {
-    if (items.length > 0) return; // already fetched
+    if (hasFetchedRef.current) return;
+    hasFetchedRef.current = true;
     setLoading(true);
     try {
-      const [
-        blogs,
-        members,
-        notices,
-        magazines,
-        resources,
-        faqs,
-        upcomingEvents,
-        archivedEvents
-      ] = await Promise.all([
-        getAllBlogs(),
-        getAllLeadershipMembers(),
-        getNotices(),
-        getMagazines(),
-        getResources(),
-        getFaqs(),
-        getUpcomingEvents(100),
-        getArchivedEvents(100)
-      ]);
-
-      const formattedItems: SearchItem[] = [
-        ...blogs.map((b: any) => ({
-          id: b.id,
-          title: b.title || 'Untitled Blog',
-          description: b.description || b.content || '',
-          category: 'Blog',
-          link: `/blog/${b.id}`
-        })),
-        ...members.map((m: any) => ({
-          id: m.id,
-          title: m.name || 'Unknown Member',
-          description: m.designation || m.bio || '',
-          category: 'Leadership',
-          link: `/leadership`
-        })),
-        ...notices.map((n: any) => ({
-          id: n.id,
-          title: n.title || 'Untitled Notice',
-          description: n.description || '',
-          category: 'Notice',
-          link: `/notices`
-        })),
-        ...magazines.map((m: any) => ({
-          id: m.id,
-          title: m.title || 'Untitled Magazine',
-          description: m.description || '',
-          category: 'Magazine',
-          link: `/magazine`
-        })),
-        ...resources.map((r: any) => ({
-          id: r.id,
-          title: r.title || 'Untitled Resource',
-          description: r.description || '',
-          category: 'Resource',
-          link: `/resources`
-        })),
-        ...faqs.map((f: any) => ({
-          id: f.id,
-          title: f.question || f.title || 'FAQ',
-          description: f.answer || f.description || '',
-          category: 'FAQ',
-          link: `/`
-        })),
-        ...upcomingEvents.map((e: any) => ({
-          id: e.id,
-          title: e.title || e.name || 'Upcoming Event',
-          description: e.description || '',
-          category: 'Event',
-          link: `/events`
-        })),
-        ...archivedEvents.map((e: any) => ({
-          id: e.id,
-          title: e.title || e.name || 'Archived Event',
-          description: e.description || '',
-          category: 'Event',
-          link: `/events`
-        }))
-      ];
-      setItems(formattedItems);
+      const response = await fetch('/api/search-index');
+      if (!response.ok) {
+        throw new Error(`Failed to fetch search index: ${response.status}`);
+      }
+      const data = await response.json();
+      setItems(Array.isArray(data) ? data : []);
     } catch (error) {
-      console.error("Error fetching search data:", error);
+      hasFetchedRef.current = false;
+      console.error('Error fetching search data:', error);
     } finally {
       setLoading(false);
     }
@@ -122,25 +35,28 @@ export function SearchModal({ isOpen, onClose }: { isOpen: boolean; onClose: () 
   useEffect(() => {
     if (isOpen) {
       document.body.style.overflow = 'hidden';
-      setTimeout(() => {
+      const timer = setTimeout(() => {
         fetchData();
       }, 0);
-    } else {
-      document.body.style.overflow = 'unset';
-      setTimeout(() => setQuery(''), 0);
+      return () => {
+        clearTimeout(timer);
+        document.body.style.overflow = 'unset';
+      };
     }
+
+    document.body.style.overflow = 'unset';
+    const resetTimer = setTimeout(() => setQuery(''), 0);
     return () => {
+      clearTimeout(resetTimer);
       document.body.style.overflow = 'unset';
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, items.length]); // Added items.length for fetchData check
-
+  }, [isOpen]);
 
   const filteredItems = useMemo(() => {
     if (!query.trim()) return [];
     const lowerQuery = query.toLowerCase();
-    return items.filter(item => 
-      item.title.toLowerCase().includes(lowerQuery) || 
+    return items.filter(item =>
+      item.title.toLowerCase().includes(lowerQuery) ||
       item.description.toLowerCase().includes(lowerQuery)
     ).slice(0, 15); // limit hits
   }, [query, items]);
@@ -165,7 +81,7 @@ export function SearchModal({ isOpen, onClose }: { isOpen: boolean; onClose: () 
           >
             <div className="p-4 border-b border-black/10 dark:border-white/10 flex items-center gap-3">
               <Search className="w-5 h-5 text-primary-light/50 dark:text-primary/50" />
-              <input 
+              <input
                 type="text"
                 value={query}
                 onChange={e => setQuery(e.target.value)}
@@ -173,14 +89,14 @@ export function SearchModal({ isOpen, onClose }: { isOpen: boolean; onClose: () 
                 className="w-full bg-transparent border-none outline-none text-lg placeholder:text-primary-light/40 dark:placeholder:text-primary/40 flex-1"
                 autoFocus
               />
-              <button 
+              <button
                 onClick={onClose}
                 className="p-2 hover:bg-black/5 dark:hover:bg-white/10 rounded-full transition-colors"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
-            
+
             <div className="overflow-y-auto flex-1 p-4">
               {!query.trim() ? (
                 <div className="py-12 text-center text-primary-light/50 dark:text-primary/50">
@@ -193,7 +109,7 @@ export function SearchModal({ isOpen, onClose }: { isOpen: boolean; onClose: () 
               ) : filteredItems.length > 0 ? (
                 <div className="flex flex-col gap-3">
                   {filteredItems.map(hit => (
-                    <Link 
+                    <Link
                       href={hit.link}
                       key={`${hit.category}-${hit.id}`}
                       onClick={onClose}
@@ -221,7 +137,7 @@ export function SearchModal({ isOpen, onClose }: { isOpen: boolean; onClose: () 
                 </div>
               )}
             </div>
-            
+
             <div className="p-3 border-t border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 flex items-center justify-between text-xs text-primary-light/60 dark:text-primary/60">
               <div className="flex items-center gap-1">
                 <span>Search by</span>
